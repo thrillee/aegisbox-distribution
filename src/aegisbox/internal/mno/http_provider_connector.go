@@ -132,29 +132,6 @@ func (c *HTTPProviderConnector) SubmitMessage(ctx context.Context, msgDetails Pr
 		slog.String("provider", c.provider.Name()),
 		slog.Int("segment_count", len(segments)),
 		slog.String("message_id", messageID))
-	slog.Bool("support_auto_dlr", c.provider.SupportsAutoDLR())
-
-	// Auto-DLR: If provider supports auto-DLR (e.g., Akuuk), immediately send "delivered" status
-	if c.provider.SupportsAutoDLR() {
-		c.logger.InfoContext(ctx, "Provider supports auto-DLR, sending delivered status immediately",
-			slog.String("provider", c.provider.Name()),
-			slog.String("message_id", messageID))
-
-		// Send the auto-DLR asynchronously to avoid blocking the submit response
-		go func() {
-			// Use a background context with timeout to avoid cancellation issues
-			dlrCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-
-			if err := c.ProcessDLRWebhook(dlrCtx, messageID, "delivered", "", time.Now()); err != nil {
-				c.logger.ErrorContext(dlrCtx, "Failed to process auto-DLR",
-					slog.String("provider", c.provider.Name()),
-					slog.String("message_id", messageID),
-					slog.Any("error", err))
-			}
-		}()
-	}
-
 	return SubmitResult{
 		Segments:     segments,
 		WasSubmitted: wasSubmitted,
@@ -166,6 +143,26 @@ func (c *HTTPProviderConnector) RegisterDLRHandler(handler DLRHandlerFunc) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.dlrHandler = handler
+}
+
+// SendProviderAutoDLR completes a submitted message as DELIVRD for providers that confirm
+// delivery when they accept it (SupportsAutoDLR), such as Simpu OTP and Akuuk. The sender calls it
+// only after the segment's MNO message ID is saved: sent straight from SubmitMessage, the DLR could
+// arrive before the segment row had its MNO message ID, find no match and be lost. The status is
+// the SMPP DELIVRD, the final status that is forwarded to the client.
+func (c *HTTPProviderConnector) SendProviderAutoDLR(ctx context.Context, mnoMessageID string) {
+	if !c.provider.SupportsAutoDLR() || mnoMessageID == "" {
+		return
+	}
+	c.logger.InfoContext(ctx, "Provider supports auto-DLR, sending delivered status",
+		slog.String("provider", c.provider.Name()),
+		slog.String("message_id", mnoMessageID))
+	if err := c.ProcessDLRWebhook(ctx, mnoMessageID, "DELIVRD", "", time.Now()); err != nil {
+		c.logger.ErrorContext(ctx, "Failed to process auto-DLR",
+			slog.String("provider", c.provider.Name()),
+			slog.String("message_id", mnoMessageID),
+			slog.Any("error", err))
+	}
 }
 
 // ProcessDLRWebhook handles incoming DLR webhooks from HTTP providers

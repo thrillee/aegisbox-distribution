@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -176,6 +178,7 @@ func (s *DefaultSender) Send(ctx context.Context, msg database.GetMessageDetails
 		slog.Int("segment_results_count", len(submitResult.Segments)))
 	updateErrors := false
 	anySent := false
+	var autoDLRIDs []string // distinct MNO message IDs of segments saved as sent
 	for _, segResult := range submitResult.Segments {
 		// Find the corresponding DB segment ID (using Seqn assumes order is preserved)
 		// A map might be safer if order isn't guaranteed.
@@ -212,6 +215,9 @@ func (s *DefaultSender) Send(ctx context.Context, msg database.GetMessageDetails
 				updateErrors = true // Log DB error but continue processing results
 			} else {
 				anySent = true
+				if segResult.MnoMessageID != nil && *segResult.MnoMessageID != "" && !slices.Contains(autoDLRIDs, *segResult.MnoMessageID) {
+					autoDLRIDs = append(autoDLRIDs, *segResult.MnoMessageID)
+				}
 				slog.InfoContext(segLogCtx, "Segment sent successfully to MNO", slog.Any("dbSegmentID", dbSegmentID), slog.Any("mno_msg_id", segResult.MnoMessageID))
 			}
 		} else {
@@ -232,6 +238,18 @@ func (s *DefaultSender) Send(ctx context.Context, msg database.GetMessageDetails
 				slog.WarnContext(segLogCtx, "Segment submission failed at MNO", slog.String("reason", errMsg), slog.Any("mno_err_code", segResult.ErrorCode))
 			}
 		}
+	}
+
+	// Providers that confirm delivery on accept (e.g. Simpu OTP) get their DLR only now, once the
+	// segments carry their MNO message IDs, so the DLR finds its segment.
+	if autoDLR, ok := connector.(mno.ProviderAutoDLRSender); ok && len(autoDLRIDs) > 0 {
+		go func(ids []string) {
+			dlrCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			for _, id := range ids {
+				autoDLR.SendProviderAutoDLR(dlrCtx, id)
+			}
+		}(autoDLRIDs)
 	}
 
 	if updateErrors {

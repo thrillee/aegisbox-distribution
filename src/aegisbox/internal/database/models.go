@@ -24,11 +24,18 @@ type DeadLetterQueue struct {
 type DeliveryReportsRaw struct {
 	ID               int64              `json:"id"`
 	MessageSegmentID *int64             `json:"messageSegmentId"`
-	MnoConnectionID  int32              `json:"mnoConnectionId"`
+	MnoConnectionID  *int32             `json:"mnoConnectionId"`
 	RawPayload       *string            `json:"rawPayload"`
 	ReceivedAt       pgtype.Timestamptz `json:"receivedAt"`
 	ProcessedAt      pgtype.Timestamptz `json:"processedAt"`
 	ProcessingStatus string             `json:"processingStatus"`
+	Provider         *string            `json:"provider"`
+	RequestPath      *string            `json:"requestPath"`
+	RemoteAddr       *string            `json:"remoteAddr"`
+	Headers          []byte             `json:"headers"`
+	MnoMessageID     *string            `json:"mnoMessageId"`
+	DlrStatus        *string            `json:"dlrStatus"`
+	ProcessingNote   *string            `json:"processingNote"`
 }
 
 type DlrForwardingQueue struct {

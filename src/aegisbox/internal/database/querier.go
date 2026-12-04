@@ -265,6 +265,9 @@ type Querier interface {
 	// the message's own sender wins over an any-sender rule, then the longest matching prefix.
 	GetSenderNetworkOverride(ctx context.Context, arg GetSenderNetworkOverrideParams) (GetSenderNetworkOverrideRow, error)
 	GetServiceProviderByID(ctx context.Context, id int32) (ServiceProvider, error)
+	// A message whose segments went out through a simulator MNO, for queuing its links once it is
+	// delivered. No row: it was not simulator traffic.
+	GetSimulatorMessageForLinkScan(ctx context.Context, messageID int64) (GetSimulatorMessageForLinkScanRow, error)
 	// For routing: whether the credential's customer is a test customer, and whether the destination
 	// is whitelisted for it (a whitelisted number gets real delivery instead of the simulator).
 	GetSimulatorRoutingPolicy(ctx context.Context, arg GetSimulatorRoutingPolicyParams) (GetSimulatorRoutingPolicyRow, error)
@@ -280,6 +283,8 @@ type Querier interface {
 	HasReversalForMessage(ctx context.Context, messageID *int64) (bool, error)
 	IncrementOtpAlternativeSenderUsage(ctx context.Context, id int32) (OtpAlternativeSender, error)
 	IncrementOtpAssignmentUsage(ctx context.Context, id int32) (IncrementOtpAssignmentUsageRow, error)
+	// Stores an incoming DLR webhook as received, before it is parsed.
+	InsertDeliveryReportRaw(ctx context.Context, arg InsertDeliveryReportRawParams) (int64, error)
 	InsertLinkScan(ctx context.Context, arg InsertLinkScanParams) (int64, error)
 	InsertLinkScanJob(ctx context.Context, arg InsertLinkScanJobParams) error
 	InsertMessageIn(ctx context.Context, arg InsertMessageInParams) (int64, error)
@@ -287,13 +292,12 @@ type Querier interface {
 	// True when the MNO is a simulator and the service provider is not a test customer: the message must
 	// not be sent through it.
 	IsSimulatorBlockedForSP(ctx context.Context, arg IsSimulatorBlockedForSPParams) (bool, error)
-	// A message whose segments went out through a simulator MNO, for queuing its links once it is
-	// delivered. No row: it was not simulator traffic.
-	GetSimulatorMessageForLinkScan(ctx context.Context, messageID int64) (GetSimulatorMessageForLinkScanRow, error)
 	IsSimulatorMNO(ctx context.Context, mnoID int32) (bool, error)
 	// Customers whose real traffic is scanned (mode other than off).
 	ListActiveLinkScanSettings(ctx context.Context) ([]ListActiveLinkScanSettingsRow, error)
 	ListAlternativeSendersWithAssignedTemplates(ctx context.Context, arg ListAlternativeSendersWithAssignedTemplatesParams) ([]ListAlternativeSendersWithAssignedTemplatesRow, error)
+	// Lists stored webhooks, newest first, optionally for one provider or MNO message ID.
+	ListDeliveryReportsRaw(ctx context.Context, arg ListDeliveryReportsRawParams) ([]ListDeliveryReportsRawRow, error)
 	// Selects active senders that are not depleted, optionally for a specific MNO or global ones (MNO ID IS NULL).
 	// Orders by least recently used to attempt rotation.
 	ListGlobalOtpAlternativeSenders(ctx context.Context, arg ListGlobalOtpAlternativeSendersParams) ([]OtpAlternativeSender, error)
@@ -385,6 +389,8 @@ type Querier interface {
 	SetMessageSentSourceAddr(ctx context.Context, arg SetMessageSentSourceAddrParams) error
 	// Optional: Periodically run to unlock jobs held by dead workers.
 	UnlockStaleDLRs(ctx context.Context) error
+	// Records what processing a stored webhook led to.
+	UpdateDeliveryReportRawResult(ctx context.Context, arg UpdateDeliveryReportRawResultParams) error
 	// Update the global default row (routing_group_id IS NULL)
 	UpdateGlobalRoutingConfig(ctx context.Context, arg UpdateGlobalRoutingConfigParams) (RoutingConfig, error)
 	// Check threshold and notification time

@@ -113,7 +113,7 @@ INSERT INTO mno_connections (
     'http',
     'active',
     'https://api.simpu.co',
-    '{"provider_name": "SIMPU_OTP", "api_key": "ssk__ctrI4I7Ksyd1eJxb5zBfoxfI5yf8yawFkZoR4O9EcPRQYHAxXD1xR163K7gCeRyt8ZeToKNuhzEEUKOq4K9E9", "secret_key": "webhook_secret"}'::jsonb,
+    '{"provider_name": "SIMPU_OTP", "api_key": "ssk__your_simpu_otp_api_key_here", "secret_key": "webhook_secret"}'::jsonb,
     'YourApp',
     true,
     '/api/v1/webhooks/dlr/simpu-otp'
@@ -201,6 +201,25 @@ The system automatically extracts OTP codes from messages:
      }
    }
    ```
+
+### Auto-DLR
+
+Simpu OTP counts an OTP as delivered once Simpu accepts it (HTTP 200), so Aegis sends the client a
+DELIVRD receipt straight away. That receipt is sent only after the segment is saved with Simpu's OTP
+ID; it does not mean the handset received the code.
+
+### Stored webhooks
+
+Every DLR webhook the manager API receives is stored in `delivery_reports_raw` before it is parsed
+(provider, conn_id, path, sender IP, headers without Authorization/Cookie, raw body), then marked
+with the outcome: `processed`, `unmatched` (no segment has that ID), `parse_failed`,
+`no_message_id`, `no_connection`, `update_failed` or `rejected`. List them (API key required):
+
+```bash
+curl -H "X-API-Key: $MANAGER_API_KEY" "https://<manager-api>/api/v1/delivery-reports/received?provider=SIMPU_OTP&limit=20"
+```
+
+or in SQL: `SELECT * FROM delivery_reports_raw ORDER BY received_at DESC LIMIT 20;`
 
 ### DLR (Delivery Receipt) Processing
 
@@ -339,7 +358,7 @@ curl -X POST http://localhost:8081/api/v1/webhooks/dlr/simpu-otp?conn_id=2 \
 ```json
 {
   "provider_name": "SIMPU_OTP",
-  "api_key": "ssk__ctrI4I7Ksyd1eJxb5zBfoxfI5yf8yawFkZoR4O9EcPRQYHAxXD1xR163K7gCeRyt8ZeToKNuhzEEUKOq4K9E9",
+  "api_key": "ssk__your_simpu_otp_api_key_here",
   "secret_key": "webhook_secret_key_for_verification"
 }
 ```
