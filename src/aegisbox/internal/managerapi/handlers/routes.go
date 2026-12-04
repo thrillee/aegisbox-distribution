@@ -191,6 +191,9 @@ func SetupRoutes(router gin.IRouter, q database.Querier, pool *pgxpool.Pool) {
 		configGroup.PUT("/global", configHandler.UpdateGlobalConfig)
 	}
 
+	// Stored incoming DLR webhooks (behind the API key, unlike /webhooks/), newest first (?provider=SIMPU_OTP&mno_message_id=...&limit=&offset=)
+	router.GET("/delivery-reports/received", webhookHandler.ListStoredWebhooks)
+
 	// --- Webhook Routes for HTTP MNO DLRs ---
 	// Apply security middleware to webhook routes
 	securityConfig := DefaultWebhookSecurityConfig()

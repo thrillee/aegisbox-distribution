@@ -94,6 +94,12 @@ type Connector interface {
 	MnoID() int32
 }
 
+// ProviderAutoDLRSender is a connector whose provider counts a message as delivered once it
+// accepts it. The sender calls SendProviderAutoDLR after the segment is saved as sent.
+type ProviderAutoDLRSender interface {
+	SendProviderAutoDLR(ctx context.Context, mnoMessageID string)
+}
+
 // ConnectorProvider defines an interface for getting an active MNO connector.
 // This abstracts the MNO Manager for the Sender.
 type ConnectorProvider interface {

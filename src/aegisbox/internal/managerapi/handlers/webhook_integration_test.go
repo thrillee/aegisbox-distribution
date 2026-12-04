@@ -26,6 +26,41 @@ type MockQuerier struct {
 	findSegmentError   error
 	updateSegmentError error
 	getAssignmentError error
+
+	// Stored webhooks (delivery_reports_raw)
+	storedWebhooks []database.InsertDeliveryReportRawParams
+	webhookResults map[int64]database.UpdateDeliveryReportRawResultParams
+	storeError     error
+}
+
+// testHTTPProviders are the HTTP providers the mock has one active connection for.
+var testHTTPProviders = []string{"TERMII", "AFRICATALKING", "SIMPU", "SIMPU_OTP", "EBULKSMS", "MULTITEXTER"}
+
+func (m *MockQuerier) GetActiveHTTPConnections(ctx context.Context) ([]database.MnoConnection, error) {
+	conns := make([]database.MnoConnection, 0, len(testHTTPProviders))
+	for i, name := range testHTTPProviders {
+		conns = append(conns, database.MnoConnection{
+			ID:             int32(i + 1),
+			MnoID:          int32(i + 1),
+			Protocol:       "http",
+			Status:         "active",
+			ProviderConfig: []byte(`{"provider_name":"` + name + `","api_key":"test"}`),
+		})
+	}
+	return conns, nil
+}
+
+func (m *MockQuerier) InsertDeliveryReportRaw(ctx context.Context, arg database.InsertDeliveryReportRawParams) (int64, error) {
+	if m.storeError != nil {
+		return 0, m.storeError
+	}
+	m.storedWebhooks = append(m.storedWebhooks, arg)
+	return int64(len(m.storedWebhooks)), nil
+}
+
+func (m *MockQuerier) UpdateDeliveryReportRawResult(ctx context.Context, arg database.UpdateDeliveryReportRawResultParams) error {
+	m.webhookResults[arg.ID] = arg
+	return nil
 }
 
 func NewMockQuerier() *MockQuerier {
@@ -33,6 +68,7 @@ func NewMockQuerier() *MockQuerier {
 		segments:           make(map[string]database.FindSegmentByMnoMessageIDRow),
 		updatedSegments:    make(map[int64]database.UpdateSegmentDLRParams),
 		routingAssignments: make(map[int32]database.GetRoutingAssignmentByIDRow),
+		webhookResults:     make(map[int64]database.UpdateDeliveryReportRawResultParams),
 	}
 }
 
@@ -75,7 +111,9 @@ func setupTestRouter(handler *WebhookHandler) *gin.Engine {
 		webhookGroup.POST("/termii", handler.HandleTermiiWebhook)
 		webhookGroup.POST("/africatalking", handler.HandleAfricaTalkingWebhook)
 		webhookGroup.POST("/simpu", handler.HandleSimpuWebhook)
+		webhookGroup.POST("/simpu-otp", handler.HandleSimpuOTPWebhook)
 		webhookGroup.POST("/ebulksms", handler.HandleEBulkSMSWebhook)
+		webhookGroup.POST("/multitexter", handler.HandleMultiTexterWebhook)
 	}
 
 	return router
@@ -190,11 +228,12 @@ func TestSimpuWebhook_Success(t *testing.T) {
 
 	// Prepare request
 	dlrPayload := map[string]interface{}{
-		"event": "message.status.update",
+		"type": "message.status.update",
 		"data": map[string]interface{}{
-			"message_id": messageID,
-			"status":     "delivered",
-			"timestamp":  "2024-01-15T10:30:00Z",
+			"object": map[string]interface{}{
+				"transaction_id": messageID,
+				"status":         "delivered",
+			},
 		},
 	}
 
@@ -380,8 +419,7 @@ func TestWebhook_StatusMapping(t *testing.T) {
 		{"Simpu delivered", "simpu", "delivered", "delivered"},
 		{"Simpu failed", "simpu", "failed", "failed"},
 		{"eBulkSMS delivered", "ebulksms", "delivered", "delivered"},
-		{"MultiTexter 1", "multitexter", "1", "delivered"},
-		{"MultiTexter 2", "multitexter", "2", "failed"},
+		// MultiTexter has no webhook DLRs (it is polled), so it has no case here.
 	}
 
 	for _, tc := range testCases {
@@ -422,10 +460,12 @@ func TestWebhook_StatusMapping(t *testing.T) {
 				}
 				if tc.provider == "simpu" {
 					dlrPayload = map[string]interface{}{
-						"event": "message.status.update",
+						"type": "message.status.update",
 						"data": map[string]interface{}{
-							"message_id": messageID,
-							"status":     tc.inputStatus,
+							"object": map[string]interface{}{
+								"transaction_id": messageID,
+								"status":         tc.inputStatus,
+							},
 						},
 					}
 				}
