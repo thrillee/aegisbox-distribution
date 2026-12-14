@@ -71,6 +71,7 @@ func (h *RouteSenderHandler) GetRouteSenderPool(c *gin.Context) {
 		MnoConnectionID: conn.ID,
 		MnoID:           conn.MnoID,
 		Strategy:        conn.SenderPoolStrategy,
+		AlwaysUse:       conn.AlwaysUseSenderPool,
 		Senders:         make([]dto.RouteSenderResponse, 0, len(senders)),
 	}
 	for _, rs := range senders {
@@ -98,16 +99,23 @@ func (h *RouteSenderHandler) UpdateSenderPoolStrategy(c *gin.Context) {
 	}
 
 	conn, err := h.dbQueries.UpdateMNOConnectionSenderPoolStrategy(logCtx, database.UpdateMNOConnectionSenderPoolStrategyParams{
-		ID:                 connID,
-		SenderPoolStrategy: req.Strategy,
+		ID:                  connID,
+		SenderPoolStrategy:  req.Strategy,
+		AlwaysUseSenderPool: req.AlwaysUse,
 	})
 	if err != nil {
 		handleGetError(c, logCtx, "MNO connection", err)
 		return
 	}
 	slog.InfoContext(logCtx, "Updated route sender pool strategy",
-		slog.Int("mno_connection_id", int(conn.ID)), slog.String("strategy", conn.SenderPoolStrategy))
-	c.JSON(http.StatusOK, gin.H{"mno_connection_id": conn.ID, "mno_id": conn.MnoID, "strategy": conn.SenderPoolStrategy})
+		slog.Int("mno_connection_id", int(conn.ID)), slog.String("strategy", conn.SenderPoolStrategy),
+		slog.Bool("always_use", conn.AlwaysUseSenderPool))
+	c.JSON(http.StatusOK, gin.H{
+		"mno_connection_id": conn.ID,
+		"mno_id":            conn.MnoID,
+		"strategy":          conn.SenderPoolStrategy,
+		"always_use":        conn.AlwaysUseSenderPool,
+	})
 }
 
 // CreateRouteSender handles POST /mno-connections/:id/route-senders

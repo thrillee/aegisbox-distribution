@@ -16,8 +16,11 @@ type UpdateRouteSenderRequest struct {
 }
 
 // UpdateSenderPoolStrategyRequest sets how a connection picks from its pool.
+// AlwaysUse, when given, turns sender rotation on or off: with it on, every message through the
+// connection takes a sender from the pool, for every customer.
 type UpdateSenderPoolStrategyRequest struct {
-	Strategy string `json:"strategy" binding:"required"`
+	Strategy  string `json:"strategy" binding:"required"`
+	AlwaysUse *bool  `json:"always_use"`
 }
 
 // UpdateRouteSenderPoolRequest turns the route sender pool on or off for a service provider.
@@ -43,6 +46,7 @@ type RouteSenderPoolResponse struct {
 	MnoConnectionID int32                 `json:"mno_connection_id"`
 	MnoID           int32                 `json:"mno_id"`
 	Strategy        string                `json:"strategy"`
+	AlwaysUse       bool                  `json:"always_use"`
 	Senders         []RouteSenderResponse `json:"senders"`
 }
 

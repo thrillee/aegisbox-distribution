@@ -22,6 +22,10 @@ func (m *segmentMockQuerier) GetSenderNetworkOverride(ctx context.Context, arg d
 	return database.GetSenderNetworkOverrideRow{}, pgx.ErrNoRows
 }
 
+func (m *segmentMockQuerier) ConnectionAlwaysUsesSenderPool(ctx context.Context, id int32) (bool, error) {
+	return false, nil
+}
+
 func (m *segmentMockQuerier) UsesRouteSenderPool(ctx context.Context, id int32) (bool, error) {
 	return false, nil
 }

@@ -15,6 +15,7 @@ interface RouteRow {
   assignment_active: boolean
   mno_active: boolean
   has_connection: boolean
+  rotates_senders: boolean
   manually_unavailable: boolean
   health_excluded: boolean
   consecutive_failures: number
@@ -107,6 +108,19 @@ export function TrafficSplit({ groupId }: Readonly<{ groupId: number }>) {
     return Number.isNaN(n) || n < 0 || n > 100
   })
   const changed = mnos.some(([id]) => routes.some((r) => r.mno_id === id && r.weight !== parsed(id)))
+  const rotatingIds = new Set(routes.filter((r) => r.rotates_senders).map((r) => r.mno_id))
+  const otherIds = mnos.map(([id]) => id).filter((id) => !rotatingIds.has(id))
+  // Sends everything to the routes that keep the customer's sender (the OTP routes): rotating
+  // promotional routes go to 0, so they only take traffic when every other route is down.
+  const allToOther = () => {
+    setSavedMessage(null)
+    setDraft((d) => {
+      const next = { ...d }
+      for (const id of rotatingIds) next[id] = '0'
+      if (otherIds.every((id) => !(Number(next[id]) > 0))) for (const id of otherIds) next[id] = '100'
+      return next
+    })
+  }
   const draftTotal = mnos.reduce((sum, [id]) => sum + (Number.isNaN(parsed(id)) ? 0 : parsed(id)), 0)
 
   const save = async () => {
@@ -143,6 +157,9 @@ export function TrafficSplit({ groupId }: Readonly<{ groupId: number }>) {
       <p className="text-sm text-zinc-400 mt-1 mb-5">
         Each message goes to one route at random in proportion to its weight (0 to 100). A route at 0 only takes
         traffic when the others are unavailable. The same weights apply to every network in this group.
+        {' '}Routes marked <span className="text-sky-300">rotating senders</span> send every message with the next sender
+        from their connection&apos;s pool (promotional routes). The send-all button sets them to 0; press Save split to
+        apply it, and set their weights again to turn them back on.
       </p>
 
       {simulatorIds.size > 0 && (
@@ -179,6 +196,9 @@ export function TrafficSplit({ groupId }: Readonly<{ groupId: number }>) {
               <label htmlFor={`${ids}-${id}`} className="flex items-center gap-2 text-sm font-medium text-white mb-2">
                 {name}
                 {simulatorIds.has(id) && <SimulatorBadge />}
+                {rotatingIds.has(id) && (
+                  <span className="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs text-sky-300">rotating senders</span>
+                )}
               </label>
               <div className="flex items-center gap-3">
                 <input
@@ -245,6 +265,11 @@ export function TrafficSplit({ groupId }: Readonly<{ groupId: number }>) {
       {errorMessage && <p className="text-sm text-red-400 mb-3">{errorMessage}</p>}
       {savedMessage && <p className="text-sm text-emerald-400 mb-3">{savedMessage}</p>}
 
+      {rotatingIds.size > 0 && otherIds.length > 0 && (
+        <Button type="button" variant="outline" onClick={allToOther} disabled={saving} className="mr-3">
+          Send all to {otherIds.length === 1 ? mnos.find(([id]) => id === otherIds[0])?.[1] : 'non-rotating routes'}
+        </Button>
+      )}
       <Button
         type="button"
         onClick={save}

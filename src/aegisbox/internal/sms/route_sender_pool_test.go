@@ -15,6 +15,7 @@ type routeSenderMockQuerier struct {
 	database.Querier
 
 	usesPool      bool
+	alwaysPool    bool
 	picked        *database.PickRouteSenderRow
 	pickedConnID  int32
 	sentSource    *string
@@ -32,6 +33,10 @@ func (m *routeSenderMockQuerier) GetSenderNetworkOverride(ctx context.Context, a
 		return database.GetSenderNetworkOverrideRow{}, pgx.ErrNoRows
 	}
 	return *m.override, nil
+}
+
+func (m *routeSenderMockQuerier) ConnectionAlwaysUsesSenderPool(ctx context.Context, id int32) (bool, error) {
+	return m.alwaysPool, nil
 }
 
 func (m *routeSenderMockQuerier) UsesRouteSenderPool(ctx context.Context, id int32) (bool, error) {
@@ -188,5 +193,38 @@ func TestResolveSenderID_NetworkRuleSameSenderNotRecorded(t *testing.T) {
 	}
 	if q.sentSource != nil {
 		t.Fatalf("unchanged sender should not be recorded")
+	}
+}
+
+func TestResolveSenderID_RotatingConnectionAlwaysUsesItsPool(t *testing.T) {
+	q := &routeSenderMockQuerier{
+		alwaysPool: true,
+		usesPool:   false, // the customer does not use the pool; the connection still rotates
+		override:   &database.GetSenderNetworkOverrideRow{ID: 3, ReplacementSender: "REVSMART"},
+		picked:     &database.PickRouteSenderRow{ID: 8, SenderIDString: "PROMO3"},
+	}
+	s := &DefaultSender{dbQueries: q}
+	got, err := s.resolveSenderID(context.Background(), database.GetMessageDetailsForSendingRow{
+		ID: 7, ServiceProviderID: 4, OriginalSourceAddr: "CUSTOMER", OriginalDestinationAddr: "2348031234567",
+	}, 11)
+	if err != nil || got != "PROMO3" {
+		t.Fatalf("expected pool sender PROMO3, got %q err=%v", got, err)
+	}
+	if q.pickedConnID != 11 {
+		t.Fatalf("expected pick from connection 11, got %d", q.pickedConnID)
+	}
+	if q.overrideCalls != 0 {
+		t.Fatalf("network rules should not be checked on a rotating connection")
+	}
+	if q.sentSource == nil || *q.sentSource != "PROMO3" {
+		t.Fatalf("expected sent sender PROMO3 to be recorded, got %v", q.sentSource)
+	}
+}
+
+func TestResolveSenderID_RotatingConnectionWithEmptyPoolFails(t *testing.T) {
+	q := &routeSenderMockQuerier{alwaysPool: true}
+	s := &DefaultSender{dbQueries: q}
+	if _, err := s.resolveSenderID(context.Background(), database.GetMessageDetailsForSendingRow{ID: 1, OriginalSourceAddr: "CUSTOMER"}, 11); err == nil {
+		t.Fatalf("expected an error when a rotating connection has no active sender")
 	}
 }

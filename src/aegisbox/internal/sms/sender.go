@@ -275,6 +275,16 @@ func (s *DefaultSender) Send(ctx context.Context, msg database.GetMessageDetails
 // provider's own sender, or for providers on the route sender pool, the next sender from that
 // connection's pool.
 func (s *DefaultSender) resolveSenderID(ctx context.Context, msg database.GetMessageDetailsForSendingRow, connID int32) (string, error) {
+	// A connection set to always rotate its senders (a promotional route with its own registered
+	// sender IDs) sends every message with the next sender from its pool, for every customer.
+	forced, err := s.dbQueries.ConnectionAlwaysUsesSenderPool(ctx, connID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return "", fmt.Errorf("failed to check sender rotation of connection %d: %w", connID, err)
+	}
+	if forced {
+		return s.pickPoolSender(ctx, msg, connID)
+	}
+
 	override, err := s.dbQueries.GetSenderNetworkOverride(ctx, database.GetSenderNetworkOverrideParams{
 		ServiceProviderID: msg.ServiceProviderID,
 		Msisdn:            NormalizeMSISDN(msg.OriginalDestinationAddr),
@@ -301,7 +311,12 @@ func (s *DefaultSender) resolveSenderID(ctx context.Context, msg database.GetMes
 	if !usesPool {
 		return msg.OriginalSourceAddr, nil
 	}
+	return s.pickPoolSender(ctx, msg, connID)
+}
 
+// pickPoolSender takes the next sender from the connection's route sender pool and records it on
+// the message.
+func (s *DefaultSender) pickPoolSender(ctx context.Context, msg database.GetMessageDetailsForSendingRow, connID int32) (string, error) {
 	picked, err := s.dbQueries.PickRouteSender(ctx, connID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
