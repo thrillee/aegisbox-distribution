@@ -54,6 +54,7 @@ type Querier interface {
 	// Sessions left 'connected' by a gateway that stopped without closing them.
 	CloseOrphanedSMPPSessions(ctx context.Context) (int64, error)
 	CompleteLinkScanJob(ctx context.Context, arg CompleteLinkScanJobParams) error
+	ConnectionAlwaysUsesSenderPool(ctx context.Context, id int32) (bool, error)
 	CountLinkScanBacklog(ctx context.Context) (CountLinkScanBacklogRow, error)
 	CountMNOConnectionsByMNO(ctx context.Context, mnoID int32) (int64, error)
 	CountMNOs(ctx context.Context) (int64, error)
@@ -397,6 +398,7 @@ type Querier interface {
 	UpdateLowBalanceNotifiedAt(ctx context.Context, id int32) error
 	UpdateMNO(ctx context.Context, arg UpdateMNOParams) (Mno, error)
 	UpdateMNOConnection(ctx context.Context, arg UpdateMNOConnectionParams) (MnoConnection, error)
+	// always_use_sender_pool is left as it is when NULL.
 	UpdateMNOConnectionSenderPoolStrategy(ctx context.Context, arg UpdateMNOConnectionSenderPoolStrategyParams) (UpdateMNOConnectionSenderPoolStrategyRow, error)
 	UpdateMessageDLRStatus(ctx context.Context, arg UpdateMessageDLRStatusParams) error
 	// Updates the final aggregated status and error info

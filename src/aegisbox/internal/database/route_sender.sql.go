@@ -9,6 +9,17 @@ import (
 	"context"
 )
 
+const connectionAlwaysUsesSenderPool = `-- name: ConnectionAlwaysUsesSenderPool :one
+SELECT always_use_sender_pool FROM mno_connections WHERE id = $1 LIMIT 1
+`
+
+func (q *Queries) ConnectionAlwaysUsesSenderPool(ctx context.Context, id int32) (bool, error) {
+	row := q.db.QueryRow(ctx, connectionAlwaysUsesSenderPool, id)
+	var always_use_sender_pool bool
+	err := row.Scan(&always_use_sender_pool)
+	return always_use_sender_pool, err
+}
+
 const createRouteSender = `-- name: CreateRouteSender :one
 INSERT INTO route_senders (mno_connection_id, sender_id_string, status, position)
 VALUES ($1, $2, $3, $4)
@@ -57,19 +68,25 @@ func (q *Queries) DeleteRouteSender(ctx context.Context, id int32) (int64, error
 }
 
 const getMNOConnectionSenderPoolStrategy = `-- name: GetMNOConnectionSenderPoolStrategy :one
-SELECT id, mno_id, sender_pool_strategy FROM mno_connections WHERE id = $1 LIMIT 1
+SELECT id, mno_id, sender_pool_strategy, always_use_sender_pool FROM mno_connections WHERE id = $1 LIMIT 1
 `
 
 type GetMNOConnectionSenderPoolStrategyRow struct {
-	ID                 int32  `json:"id"`
-	MnoID              int32  `json:"mnoId"`
-	SenderPoolStrategy string `json:"senderPoolStrategy"`
+	ID                  int32  `json:"id"`
+	MnoID               int32  `json:"mnoId"`
+	SenderPoolStrategy  string `json:"senderPoolStrategy"`
+	AlwaysUseSenderPool bool   `json:"alwaysUseSenderPool"`
 }
 
 func (q *Queries) GetMNOConnectionSenderPoolStrategy(ctx context.Context, id int32) (GetMNOConnectionSenderPoolStrategyRow, error) {
 	row := q.db.QueryRow(ctx, getMNOConnectionSenderPoolStrategy, id)
 	var i GetMNOConnectionSenderPoolStrategyRow
-	err := row.Scan(&i.ID, &i.MnoID, &i.SenderPoolStrategy)
+	err := row.Scan(
+		&i.ID,
+		&i.MnoID,
+		&i.SenderPoolStrategy,
+		&i.AlwaysUseSenderPool,
+	)
 	return i, err
 }
 
@@ -217,26 +234,35 @@ func (q *Queries) SetMessageSentSourceAddr(ctx context.Context, arg SetMessageSe
 const updateMNOConnectionSenderPoolStrategy = `-- name: UpdateMNOConnectionSenderPoolStrategy :one
 UPDATE mno_connections
 SET sender_pool_strategy = $2,
+    always_use_sender_pool = COALESCE($3::BOOLEAN, always_use_sender_pool),
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, mno_id, sender_pool_strategy
+RETURNING id, mno_id, sender_pool_strategy, always_use_sender_pool
 `
 
 type UpdateMNOConnectionSenderPoolStrategyParams struct {
-	ID                 int32  `json:"id"`
-	SenderPoolStrategy string `json:"senderPoolStrategy"`
+	ID                  int32  `json:"id"`
+	SenderPoolStrategy  string `json:"senderPoolStrategy"`
+	AlwaysUseSenderPool *bool  `json:"alwaysUseSenderPool"`
 }
 
 type UpdateMNOConnectionSenderPoolStrategyRow struct {
-	ID                 int32  `json:"id"`
-	MnoID              int32  `json:"mnoId"`
-	SenderPoolStrategy string `json:"senderPoolStrategy"`
+	ID                  int32  `json:"id"`
+	MnoID               int32  `json:"mnoId"`
+	SenderPoolStrategy  string `json:"senderPoolStrategy"`
+	AlwaysUseSenderPool bool   `json:"alwaysUseSenderPool"`
 }
 
+// always_use_sender_pool is left as it is when NULL.
 func (q *Queries) UpdateMNOConnectionSenderPoolStrategy(ctx context.Context, arg UpdateMNOConnectionSenderPoolStrategyParams) (UpdateMNOConnectionSenderPoolStrategyRow, error) {
-	row := q.db.QueryRow(ctx, updateMNOConnectionSenderPoolStrategy, arg.ID, arg.SenderPoolStrategy)
+	row := q.db.QueryRow(ctx, updateMNOConnectionSenderPoolStrategy, arg.ID, arg.SenderPoolStrategy, arg.AlwaysUseSenderPool)
 	var i UpdateMNOConnectionSenderPoolStrategyRow
-	err := row.Scan(&i.ID, &i.MnoID, &i.SenderPoolStrategy)
+	err := row.Scan(
+		&i.ID,
+		&i.MnoID,
+		&i.SenderPoolStrategy,
+		&i.AlwaysUseSenderPool,
+	)
 	return i, err
 }
 

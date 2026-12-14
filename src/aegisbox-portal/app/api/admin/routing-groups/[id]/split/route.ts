@@ -19,6 +19,7 @@ interface RouteRow {
   assignment_active: boolean
   mno_active: boolean
   has_connection: boolean
+  rotates_senders: boolean
   manually_unavailable: boolean
   health_excluded: boolean
   consecutive_failures: number
@@ -43,6 +44,9 @@ async function loadRoutes(groupId: number) {
            (ra.status = 'active' AND COALESCE(ra.is_active, true)) AS assignment_active,
            (m.status = 'active') AS mno_active,
            EXISTS (SELECT 1 FROM mno_connections mc WHERE mc.mno_id = m.id AND mc.status = 'active') AS has_connection,
+           -- A promotional route: its connection sends every message with the next sender from its pool.
+           EXISTS (SELECT 1 FROM mno_connections mc
+                   WHERE mc.mno_id = m.id AND mc.status = 'active' AND mc.always_use_sender_pool) AS rotates_senders,
            -- Mirrors the gateway: an admin's "unavailable" keeps a route out; an automatic
            -- exclusion (too many failed sends in a row) is retried every minute.
            (COALESCE(rh.is_available, true) = false AND COALESCE(rh.auto_unavailable, false) = false

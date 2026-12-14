@@ -291,6 +291,7 @@ type MnoConnection struct {
 	CreatedAt               pgtype.Timestamptz `json:"createdAt"`
 	UpdatedAt               pgtype.Timestamptz `json:"updatedAt"`
 	SenderPoolStrategy      string             `json:"senderPoolStrategy"`
+	AlwaysUseSenderPool     bool               `json:"alwaysUseSenderPool"`
 }
 
 // Individual MSISDN prefixes belonging to a specific msisdn_prefix_group.

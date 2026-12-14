@@ -48,14 +48,16 @@ RETURNING *;
 DELETE FROM route_senders WHERE id = $1;
 
 -- name: GetMNOConnectionSenderPoolStrategy :one
-SELECT id, mno_id, sender_pool_strategy FROM mno_connections WHERE id = $1 LIMIT 1;
+SELECT id, mno_id, sender_pool_strategy, always_use_sender_pool FROM mno_connections WHERE id = $1 LIMIT 1;
 
 -- name: UpdateMNOConnectionSenderPoolStrategy :one
+-- always_use_sender_pool is left as it is when NULL.
 UPDATE mno_connections
 SET sender_pool_strategy = $2,
+    always_use_sender_pool = COALESCE(sqlc.narg(always_use_sender_pool)::BOOLEAN, always_use_sender_pool),
     updated_at = NOW()
 WHERE id = $1
-RETURNING id, mno_id, sender_pool_strategy;
+RETURNING id, mno_id, sender_pool_strategy, always_use_sender_pool;
 
 -- name: UpdateServiceProviderRouteSenderPool :one
 UPDATE service_providers
@@ -82,3 +84,6 @@ WHERE o.service_provider_id = sqlc.arg(service_provider_id)
   AND (o.original_sender IS NULL OR UPPER(o.original_sender) = UPPER(sqlc.arg(original_sender)::TEXT))
 ORDER BY (o.original_sender IS NULL) ASC, LENGTH(pe.msisdn_prefix) DESC
 LIMIT 1;
+
+-- name: ConnectionAlwaysUsesSenderPool :one
+SELECT always_use_sender_pool FROM mno_connections WHERE id = $1 LIMIT 1;

@@ -448,7 +448,16 @@ func (r *IntelligentRouter) filterViableCandidates(
 		maxConsecutiveFailures = *config.RouteFailureThreshold
 	}
 
+	// The route lookup returns one row per active connection of a route's MNO. The MNO's connector
+	// picks the connection at send time, so keep one candidate per route: otherwise an MNO with two
+	// connections would get twice its weight in the pick and be tried twice on failover.
+	seen := make(map[int32]bool, len(candidates))
 	for _, c := range candidates {
+		if seen[c.RoutingAssignmentID] {
+			continue
+		}
+		seen[c.RoutingAssignmentID] = true
+
 		candidate := RouteCandidate{
 			RoutingAssignmentID: c.RoutingAssignmentID,
 			MNOID:               c.MnoID,

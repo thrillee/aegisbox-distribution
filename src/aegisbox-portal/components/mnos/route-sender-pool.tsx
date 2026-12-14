@@ -15,6 +15,7 @@ interface RouteSender {
 
 interface RouteSenderPool {
   strategy: string
+  always_use: boolean
   senders: RouteSender[]
 }
 
@@ -29,6 +30,7 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
   const [loading, setLoading] = useState(true)
   const [pool, setPool] = useState<RouteSenderPool | null>(null)
   const [strategy, setStrategy] = useState('round_robin')
+  const [alwaysUse, setAlwaysUse] = useState(false)
   const [newSender, setNewSender] = useState('')
   const [newPosition, setNewPosition] = useState('0')
   const [busy, setBusy] = useState(false)
@@ -44,6 +46,7 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
       if (res.ok) {
         setPool(data)
         setStrategy(data.strategy)
+        setAlwaysUse(Boolean(data.always_use))
       } else {
         setErrorMessage(data.error || 'Failed to load the route sender pool')
       }
@@ -86,7 +89,7 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
   })
 
   const saveStrategy = () =>
-    run(() => fetch(`${base}/strategy`, json('PUT', { strategy })), 'Strategy saved')
+    run(() => fetch(`${base}/strategy`, json('PUT', { strategy, always_use: alwaysUse })), 'Rotation saved')
 
   const addSender = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -138,6 +141,23 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
         this connection go out with one of these senders instead of the provider&apos;s own.
       </p>
 
+      <label className="flex items-start gap-3 mb-6 text-sm text-zinc-300">
+        <input
+          type="checkbox"
+          checked={alwaysUse}
+          onChange={(e) => setAlwaysUse(e.target.checked)}
+          className="mt-1 h-4 w-4"
+        />
+        <span>
+          <span className="font-medium text-white">Rotate senders for every customer</span>
+          <span className="block text-zinc-400">
+            Every message through this connection goes out with the next sender from this pool, whatever sender the
+            customer used, and ahead of network sender rules. Use it for a promotional route with its own registered
+            sender IDs. Save with the button below.
+          </span>
+        </span>
+      </label>
+
       <div className="flex flex-wrap items-end gap-3 mb-6">
         <div>
           <label htmlFor={`${ids}-strategy`} className="block text-sm font-medium text-zinc-300 mb-1">
@@ -157,7 +177,7 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
         <Button
           type="button"
           onClick={saveStrategy}
-          disabled={busy || strategy === pool?.strategy}
+          disabled={busy || (strategy === pool?.strategy && alwaysUse === Boolean(pool?.always_use))}
           className="bg-white text-black hover:bg-zinc-200"
         >
           Save rotation
@@ -167,7 +187,8 @@ export function RouteSenderPool({ connectionId }: Readonly<{ connectionId: numbe
 
       {activeCount === 0 && (
         <p className="text-sm text-amber-400 mb-4">
-          No active sender. Messages from sender pool providers fail on this connection and move to the next route.
+          No active sender. Messages from sender pool providers{alwaysUse ? ', and every message while rotation is on,' : ''} fail on
+          this connection and move to the next route.
         </p>
       )}
 
